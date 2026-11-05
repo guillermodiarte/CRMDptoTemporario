@@ -131,6 +131,9 @@ model Department {
   inventoryNotes String? // Inventario Crítico
   airbnbLink     String?
   bookingLink    String?
+  bookingIcalUrl String?
+  airbnbIcalUrl  String?
+  icalToken      String?  @unique
   platformLinks  String? // Deprecated or keep for legacy, but user asked to split. I will remove it to force migration visually or keep it optional? I will replace it.
   
   images      String   @default("[]") // JSON string of image URLs
@@ -198,6 +201,9 @@ model Reservation {
   hasParking Boolean @default(false)
 
   notes String?
+
+  externalUid     String?   // UID from external iCal event (e.g. Booking.com / Airbnb)
+  depositDeadline DateTime? // Expiration timer for deposit approval (e.g. 24h, 48h)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

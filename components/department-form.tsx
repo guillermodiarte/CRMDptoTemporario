@@ -30,7 +30,7 @@ import { useRouter } from "next/navigation";
 import { Department } from "@prisma/client";
 import { parseFlexibleNumber, zFlexibleNumber } from "@/lib/utils";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Trash2, UploadCloud, Building, Settings, Wifi, DollarSign } from "lucide-react";
+import { Trash2, UploadCloud, Building, Settings, Wifi, DollarSign, CalendarDays, Copy, Check, ExternalLink } from "lucide-react";
 import { AVAILABLE_AMENITIES } from "./shared-ui";
 
 const formSchema = z.object({
@@ -61,6 +61,8 @@ const formSchema = z.object({
 
   airbnbLink: z.string().url("Debe ser una URL válida de Airbnb").optional().or(z.literal("")),
   bookingLink: z.string().url("Debe ser una URL válida de Booking").optional().or(z.literal("")),
+  bookingIcalUrl: z.string().url("Debe ser una URL iCal válida").optional().or(z.literal("")),
+  airbnbIcalUrl: z.string().url("Debe ser una URL iCal válida").optional().or(z.literal("")),
 
   inventoryNotes: z.string().optional(),
 
@@ -82,6 +84,7 @@ export function DepartmentForm({ setOpen, initialData, forcedType }: DepartmentF
   const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
   const [imageToDelete, setImageToDelete] = useState<number | null>(null);
 
+  const [icalCopied, setIcalCopied] = useState(false);
   const [pricesObj, setPricesObj] = useState<Record<string, number>>(() => {
     if (!(initialData as any)?.prices) return {};
     try { return JSON.parse((initialData as any).prices as string); }
@@ -250,6 +253,8 @@ export function DepartmentForm({ setOpen, initialData, forcedType }: DepartmentF
       ownerName: (initialData as any)?.ownerName || "",
       airbnbLink: (initialData as any)?.airbnbLink || "",
       bookingLink: (initialData as any)?.bookingLink || "",
+      bookingIcalUrl: (initialData as any)?.bookingIcalUrl || "",
+      airbnbIcalUrl: (initialData as any)?.airbnbIcalUrl || "",
       inventoryNotes: (initialData as any)?.inventoryNotes || "",
       color: initialData?.color || "#3b82f6",
       hasParking: initialData?.hasParking || false,
@@ -579,6 +584,88 @@ export function DepartmentForm({ setOpen, initialData, forcedType }: DepartmentF
                 )} />
               </>
             )}
+            {/* ── iCal Sync Section ── */}
+            <div className="border-t pt-4 space-y-4">
+              <h4 className="font-semibold text-sm text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                <CalendarDays className="w-4 h-4 text-blue-500" />
+                Sincronización de Calendario (iCal)
+              </h4>
+
+              {/* Export URL */}
+              {initialData?.id && (initialData as any)?.icalToken && (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    URL de Exportación (pegar en Booking Extranet)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <code className="flex-1 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-300 overflow-auto break-all">
+                      {typeof window !== "undefined"
+                        ? `${window.location.origin}/api/calendar/ical/${(initialData as any).icalToken}`
+                        : `/api/calendar/ical/${(initialData as any).icalToken}`}
+                    </code>
+                    <button
+                      type="button"
+                      title="Copiar URL"
+                      className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex-shrink-0"
+                      onClick={() => {
+                        const url = typeof window !== "undefined"
+                          ? `${window.location.origin}/api/calendar/ical/${(initialData as any).icalToken}`
+                          : `/api/calendar/ical/${(initialData as any).icalToken}`;
+                        navigator.clipboard.writeText(url).then(() => {
+                          setIcalCopied(true);
+                          setTimeout(() => setIcalCopied(false), 2000);
+                        });
+                      }}
+                    >
+                      {icalCopied ? <Check className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4 text-slate-500" />}
+                    </button>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Copiá esta URL y pegala en Booking.com Extranet → Calendario → iCal → "Importar reservas externas".
+                  </p>
+                </div>
+              )}
+
+              {/* Booking iCal URL input */}
+              <FormField control={form.control} name="bookingIcalUrl" render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    URL iCal de Booking.com (para importar al CRM)
+                  </FormLabel>
+                  <FormControl>
+                    <Input
+                      placeholder="https://ical.booking.com/v1/export?t=..."
+                      className="text-xs"
+                      {...field}
+                    />
+                  </FormControl>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    En Booking Extranet → Calendario → iCal → "Exportar calendario" y pegá el link aquí.
+                  </p>
+                  <FormMessage />
+                </FormItem>
+              )} />
+
+              {/* Airbnb iCal URL input */}
+              <FormField control={form.control} name="airbnbIcalUrl" render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    URL iCal de Airbnb (para importar al CRM)
+                  </FormLabel>
+                  <FormControl>
+                    <Input
+                      placeholder="https://www.airbnb.com/calendar/ical/..."
+                      className="text-xs"
+                      {...field}
+                    />
+                  </FormControl>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    En Airbnb → Calendario → Disponibilidad → Sincronizar calendarios y pegá el link aquí.
+                  </p>
+                  <FormMessage />
+                </FormItem>
+              )} />
+            </div>
           </TabsContent>
 
           {/* ── TAB SERVICIOS Y FOTOS ── */}

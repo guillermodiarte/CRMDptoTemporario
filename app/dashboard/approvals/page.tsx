@@ -158,6 +158,7 @@ export default async function ApprovalsPage() {
         ...r,
         checkIn: r.checkIn.toISOString(),
         checkOut: r.checkOut.toISOString(),
+        depositDeadline: r.depositDeadline ? r.depositDeadline.toISOString() : null,
       })),
       pendingForSession: reservations
         .filter(r => r.sessionId === sessionId && r.status === 'PENDING_APPROVAL')
@@ -165,6 +166,7 @@ export default async function ApprovalsPage() {
           ...r,
           checkIn: r.checkIn.toISOString(),
           checkOut: r.checkOut.toISOString(),
+          depositDeadline: r.depositDeadline ? r.depositDeadline.toISOString() : null,
           conflictId: conflicts[r.id] || null
         })),
     }));

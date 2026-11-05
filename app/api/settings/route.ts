@@ -13,7 +13,15 @@ export async function GET() {
 
     const settings = await prisma.systemSettings.findMany({
       where: {
-        key: { in: ["DEFAULT_CLEANING_FEE", "RESERVATION_YEAR_START", "RESERVATION_YEAR_END", "SHOW_PARKING_MENU"] },
+        key: { in: [
+          "DEFAULT_CLEANING_FEE",
+          "RESERVATION_YEAR_START",
+          "RESERVATION_YEAR_END",
+          "SHOW_PARKING_MENU",
+          "BOOKING_APPROVAL_ENABLED",
+          "BOOKING_APPROVAL_HOURS",
+          "BOOKING_AUTO_CANCEL_EXPIRED"
+        ] },
         sessionId
       },
     });
@@ -22,12 +30,18 @@ export async function GET() {
     const startYear = settings.find(s => s.key === "RESERVATION_YEAR_START")?.value || "2026";
     const endYear = settings.find(s => s.key === "RESERVATION_YEAR_END")?.value || "2036";
     const showParking = settings.find(s => s.key === "SHOW_PARKING_MENU")?.value !== "false"; // Default true
+    const bookingApprovalEnabled = settings.find(s => s.key === "BOOKING_APPROVAL_ENABLED")?.value === "true";
+    const bookingApprovalHours = parseInt(settings.find(s => s.key === "BOOKING_APPROVAL_HOURS")?.value || "24", 10) || 24;
+    const bookingAutoCancelExpired = settings.find(s => s.key === "BOOKING_AUTO_CANCEL_EXPIRED")?.value === "true";
 
     return NextResponse.json({
       cleaningFee: parseFloat(cleaningFee),
       startYear: parseInt(startYear),
       endYear: parseInt(endYear),
-      showParking
+      showParking,
+      bookingApprovalEnabled,
+      bookingApprovalHours,
+      bookingAutoCancelExpired,
     });
   } catch (error) {
     console.error(error);
@@ -83,6 +97,30 @@ export async function PUT(req: Request) {
       }));
     }
 
+    if (body.bookingApprovalEnabled !== undefined) {
+      updates.push(prisma.systemSettings.upsert({
+        where: { sessionId_key: { sessionId, key: "BOOKING_APPROVAL_ENABLED" } },
+        update: { value: String(body.bookingApprovalEnabled), updatedBy: session.user?.email || "unknown" },
+        create: { key: "BOOKING_APPROVAL_ENABLED", value: String(body.bookingApprovalEnabled), updatedBy: session.user?.email || "unknown", sessionId },
+      }));
+    }
+
+    if (body.bookingApprovalHours !== undefined) {
+      updates.push(prisma.systemSettings.upsert({
+        where: { sessionId_key: { sessionId, key: "BOOKING_APPROVAL_HOURS" } },
+        update: { value: String(body.bookingApprovalHours), updatedBy: session.user?.email || "unknown" },
+        create: { key: "BOOKING_APPROVAL_HOURS", value: String(body.bookingApprovalHours), updatedBy: session.user?.email || "unknown", sessionId },
+      }));
+    }
+
+    if (body.bookingAutoCancelExpired !== undefined) {
+      updates.push(prisma.systemSettings.upsert({
+        where: { sessionId_key: { sessionId, key: "BOOKING_AUTO_CANCEL_EXPIRED" } },
+        update: { value: String(body.bookingAutoCancelExpired), updatedBy: session.user?.email || "unknown" },
+        create: { key: "BOOKING_AUTO_CANCEL_EXPIRED", value: String(body.bookingAutoCancelExpired), updatedBy: session.user?.email || "unknown", sessionId },
+      }));
+    }
+
     await prisma.$transaction(updates);
 
     revalidatePath("/dashboard", "layout"); // Force layout refresh to update menu
@@ -93,6 +131,8 @@ export async function PUT(req: Request) {
     return new NextResponse("Internal Error", { status: 500 });
   }
 }
+
+export const POST = PUT;
 
 export async function PATCH(req: Request) {
   const session = await auth();

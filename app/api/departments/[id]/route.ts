@@ -60,6 +60,8 @@ export async function PATCH(
         ...(inventoryNotes !== undefined && { inventoryNotes }),
         ...(airbnbLink !== undefined && { airbnbLink }),
         ...(bookingLink !== undefined && { bookingLink }),
+        ...(body.bookingIcalUrl !== undefined && { bookingIcalUrl: body.bookingIcalUrl?.trim() || null }),
+        ...(body.airbnbIcalUrl !== undefined && { airbnbIcalUrl: body.airbnbIcalUrl?.trim() || null }),
         ...(images !== undefined ? {
           images: Array.isArray(images) ? JSON.stringify(images) : (typeof images === 'string' ? images : "[]")
         } : {}),

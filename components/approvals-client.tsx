@@ -33,6 +33,8 @@ type Reservation = {
   groupId: string | null;
   notes: string | null;
   conflictId?: number | null;
+  depositDeadline?: string | null;
+  externalUid?: string | null;
   department: { id: string; name: string; images: string; sessionId: string | null };
 };
 
@@ -48,6 +50,31 @@ export type PaymentReceiverItem = {
   accountInfo?: string | null;
   isDefault: boolean;
 };
+
+function DeadlineBadge({ depositDeadline, source }: { depositDeadline?: string | null; source?: string }) {
+  if (!depositDeadline || source !== 'BOOKING') return null;
+  
+  const deadline = new Date(depositDeadline);
+  const now = new Date();
+  const diffMs = deadline.getTime() - now.getTime();
+  const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+  const diffMins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+  const isExpired = diffMs <= 0;
+  
+  if (isExpired) {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300 border border-red-200 dark:border-red-800">
+        <Clock className="w-3 h-3" /> ⚠️ Seña vencida
+      </span>
+    );
+  }
+  
+  return (
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+      <Clock className="w-3 h-3" /> ⏰ Seña: {diffHours > 0 ? `${diffHours}h ` : ""}{diffMins}min
+    </span>
+  );
+}
 
 export function ApprovalsClient({ 
   initialApprovals, 
@@ -379,6 +406,7 @@ export function ApprovalsClient({
                     <User className="w-4 h-4 text-slate-400" />
                     <span className="font-medium">{primaryReservation.guestName}</span>
                   </div>
+                  <DeadlineBadge depositDeadline={primaryReservation.depositDeadline} source={primaryReservation.source} />
                   {primaryReservation.guestPhone && (
                     <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
                       <Phone className="w-4 h-4 text-slate-400" />

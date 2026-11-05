@@ -144,6 +144,10 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
   const [endYear, setEndYear] = useState<string>("2036");
   const [showParking, setShowParking] = useState<boolean>(true);
   const [cleaningFee, setCleaningFee] = useState<string>("0");
+  const [bookingApprovalEnabled, setBookingApprovalEnabled] = useState<boolean>(false);
+  const [bookingApprovalHours, setBookingApprovalHours] = useState<string>("24");
+  const [bookingAutoCancelExpired, setBookingAutoCancelExpired] = useState<boolean>(false);
+  const [syncingCalendars, setSyncingCalendars] = useState<boolean>(false);
 
   // Supplies State
   const [supplies, setSupplies] = useState<any[]>([]);
@@ -204,6 +208,9 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
           setEndYear(String(data.endYear || 2036));
           setShowParking(data.showParking !== false);
           setCleaningFee(String(data.cleaningFee || 0));
+          setBookingApprovalEnabled(data.bookingApprovalEnabled === true);
+          setBookingApprovalHours(String(data.bookingApprovalHours || 24));
+          setBookingAutoCancelExpired(data.bookingAutoCancelExpired === true);
         }
 
         if (suppliesRes && suppliesRes.ok) {
@@ -239,6 +246,9 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
           endYear: parseInt(endYear),
           showParking,
           cleaningFee: parseFlexibleNumber(cleaningFee),
+          bookingApprovalEnabled,
+          bookingApprovalHours: parseInt(bookingApprovalHours) || 24,
+          bookingAutoCancelExpired,
         }),
       });
 
@@ -1052,6 +1062,124 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
                       }).then(() => router.refresh());
                     }}
                   />
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Booking.com / iCal Sync Settings */}
+            <Card className="border-blue-200 dark:border-blue-900/50 bg-white dark:bg-slate-900">
+              <CardHeader>
+                <CardTitle className="text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                  <RefreshCw className="w-5 h-5 text-blue-500" /> Sincronización Booking.com & iCal
+                </CardTitle>
+                <CardDescription className="text-slate-500 dark:text-slate-400">
+                  Configurá cómo se gestionan las reservas entrantes desde Booking.com via iCal.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {/* Toggle: Enviar a Aprobaciones */}
+                <div className="flex items-center justify-between p-3.5 border border-blue-100 dark:border-blue-900/40 rounded-xl bg-blue-50/50 dark:bg-blue-900/10">
+                  <div className="space-y-0.5 pr-4">
+                    <Label htmlFor="bookingApproval" className="font-semibold text-slate-900 dark:text-slate-100">
+                      Enviar reservas de Booking a Aprobaciones
+                    </Label>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Cuando está activo, las reservas importadas desde Booking quedan pendientes hasta que aprobés la seña.
+                    </p>
+                  </div>
+                  <Switch
+                    id="bookingApproval"
+                    checked={bookingApprovalEnabled}
+                    onCheckedChange={(val) => {
+                      setBookingApprovalEnabled(val);
+                      fetch("/api/settings", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ bookingApprovalEnabled: val }),
+                      });
+                    }}
+                  />
+                </div>
+
+                {/* Hours input - only shown when approval enabled */}
+                {bookingApprovalEnabled && (
+                  <>
+                    <div className="grid w-full items-center gap-1.5">
+                      <Label htmlFor="bookingHours" className="font-semibold text-slate-800 dark:text-slate-200">
+                        Plazo límite para transferir seña (horas)
+                      </Label>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          id="bookingHours"
+                          type="number"
+                          min={1}
+                          max={720}
+                          value={bookingApprovalHours}
+                          onChange={(e) => setBookingApprovalHours(e.target.value)}
+                          className="bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 w-28"
+                        />
+                        <span className="text-sm text-slate-500">horas (ej: 24 = 1 día, 48 = 2 días)</span>
+                      </div>
+                    </div>
+
+                    {/* Toggle: Auto cancel */}
+                    <div className="flex items-center justify-between p-3.5 border border-orange-100 dark:border-orange-900/40 rounded-xl bg-orange-50/50 dark:bg-orange-900/10">
+                      <div className="space-y-0.5 pr-4">
+                        <Label htmlFor="bookingAutoCancel" className="font-semibold text-slate-900 dark:text-slate-100">
+                          Auto-cancelar al vencer el plazo
+                        </Label>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          Si la seña no se registra en el plazo configurado, la reserva se cancela automáticamente.
+                        </p>
+                      </div>
+                      <Switch
+                        id="bookingAutoCancel"
+                        checked={bookingAutoCancelExpired}
+                        onCheckedChange={(val) => {
+                          setBookingAutoCancelExpired(val);
+                          fetch("/api/settings", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ bookingAutoCancelExpired: val }),
+                          });
+                        }}
+                      />
+                    </div>
+                  </>
+                )}
+
+                {/* Manual sync button */}
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={syncingCalendars}
+                    className="w-full border-blue-200 text-blue-700 hover:bg-blue-50 dark:border-blue-800 dark:text-blue-400 dark:hover:bg-blue-900/20"
+                    onClick={async () => {
+                      setSyncingCalendars(true);
+                      try {
+                        const r = await fetch("/api/calendar/sync", { method: "POST" });
+                        const d = await r.json();
+                        if (r.ok) {
+                          toast.success(`Sincronización completada: ${d.totalCreated ?? 0} nuevas, ${d.totalUpdated ?? 0} actualizadas.`);
+                          router.refresh();
+                        } else {
+                          toast.error("Error al sincronizar calendarios.");
+                        }
+                      } catch {
+                        toast.error("Error de red al sincronizar.");
+                      } finally {
+                        setSyncingCalendars(false);
+                      }
+                    }}
+                  >
+                    {syncingCalendars ? (
+                      <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Sincronizando...</>
+                    ) : (
+                      <><RefreshCw className="w-4 h-4 mr-2" /> Sincronizar todos los calendarios ahora</>
+                    )}
+                  </Button>
                 </div>
               </CardContent>
             </Card>
