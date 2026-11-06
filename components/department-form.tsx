@@ -30,7 +30,8 @@ import { useRouter } from "next/navigation";
 import { Department } from "@prisma/client";
 import { parseFlexibleNumber, zFlexibleNumber } from "@/lib/utils";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Trash2, UploadCloud, Building, Settings, Wifi, DollarSign, CalendarDays, Copy, Check, ExternalLink } from "lucide-react";
+import { Trash2, UploadCloud, Building, Settings, Wifi, DollarSign, CalendarDays, Copy, Check, ExternalLink, RefreshCw, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { AVAILABLE_AMENITIES } from "./shared-ui";
 
 const formSchema = z.object({
@@ -85,6 +86,7 @@ export function DepartmentForm({ setOpen, initialData, forcedType }: DepartmentF
   const [imageToDelete, setImageToDelete] = useState<number | null>(null);
 
   const [icalCopied, setIcalCopied] = useState(false);
+  const [syncingThisDept, setSyncingThisDept] = useState(false);
   const [pricesObj, setPricesObj] = useState<Record<string, number>>(() => {
     if (!(initialData as any)?.prices) return {};
     try { return JSON.parse((initialData as any).prices as string); }
@@ -325,7 +327,7 @@ export function DepartmentForm({ setOpen, initialData, forcedType }: DepartmentF
               <DollarSign className="w-3.5 h-3.5" /> Precios
             </TabsTrigger>
             <TabsTrigger value="operations" className="flex items-center gap-1.5 text-xs">
-              <Settings className="w-3.5 h-3.5" /> Operativa
+              <Settings className="w-3.5 h-3.5" /> Operativa / iCal
             </TabsTrigger>
             {!isParking && (
               <TabsTrigger value="amenities" className="flex items-center gap-1.5 text-xs">
@@ -585,86 +587,135 @@ export function DepartmentForm({ setOpen, initialData, forcedType }: DepartmentF
               </>
             )}
             {/* ── iCal Sync Section ── */}
-            <div className="border-t pt-4 space-y-4">
-              <h4 className="font-semibold text-sm text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                <CalendarDays className="w-4 h-4 text-blue-500" />
-                Sincronización de Calendario (iCal)
-              </h4>
+            <div className="border border-blue-200 dark:border-blue-900/60 bg-blue-50/40 dark:bg-blue-950/20 rounded-xl p-4 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h4 className="font-bold text-sm text-blue-950 dark:text-blue-200 flex items-center gap-2">
+                    <CalendarDays className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                    Sincronización de Calendario iCal (Booking & Airbnb)
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Bloquea fechas automáticamente en Booking/Airbnb al reservar en el CRM, e importa reservas entrantes.
+                  </p>
+                </div>
+                {initialData?.id && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={syncingThisDept}
+                    onClick={async () => {
+                      setSyncingThisDept(true);
+                      try {
+                        const res = await fetch("/api/calendar/sync", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ departmentId: initialData.id }),
+                        });
+                        const data = await res.json();
+                        if (res.ok) {
+                          toast.success(`Sincronizado: ${data.created ?? 0} nuevas, ${data.updated ?? 0} actualizadas.`);
+                          router.refresh();
+                        } else {
+                          toast.error(data.message || "Error al sincronizar");
+                        }
+                      } catch {
+                        toast.error("Error al conectar con el servidor");
+                      } finally {
+                        setSyncingThisDept(false);
+                      }
+                    }}
+                    className="border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-xs shrink-0"
+                  >
+                    {syncingThisDept ? (
+                      <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> Sincronizando...</>
+                    ) : (
+                      <><RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Sincronizar Ahora</>
+                    )}
+                  </Button>
+                )}
+              </div>
 
               {/* Export URL */}
-              {initialData?.id && (initialData as any)?.icalToken && (
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                    URL de Exportación (pegar en Booking Extranet)
+              {initialData?.id && (initialData as any)?.icalToken ? (
+                <div className="space-y-1.5 bg-white dark:bg-slate-900 p-3 rounded-lg border border-blue-100 dark:border-blue-900/40">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-between">
+                    <span>1. URL de Exportación (pegar en Booking Extranet)</span>
+                    <span className="text-[10px] text-blue-600 dark:text-blue-400 font-normal">Para bloquear fechas en Booking</span>
                   </label>
                   <div className="flex items-center gap-2">
-                    <code className="flex-1 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-700 dark:text-slate-300 overflow-auto break-all">
+                    <code className="flex-1 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded px-2.5 py-1.5 text-slate-800 dark:text-slate-200 overflow-auto break-all font-mono select-all">
                       {typeof window !== "undefined"
                         ? `${window.location.origin}/api/calendar/ical/${(initialData as any).icalToken}`
                         : `/api/calendar/ical/${(initialData as any).icalToken}`}
                     </code>
-                    <button
+                    <Button
                       type="button"
-                      title="Copiar URL"
-                      className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex-shrink-0"
+                      size="sm"
+                      variant="secondary"
+                      className="shrink-0 h-8 gap-1.5 text-xs font-medium"
                       onClick={() => {
                         const url = typeof window !== "undefined"
                           ? `${window.location.origin}/api/calendar/ical/${(initialData as any).icalToken}`
                           : `/api/calendar/ical/${(initialData as any).icalToken}`;
                         navigator.clipboard.writeText(url).then(() => {
                           setIcalCopied(true);
+                          toast.success("Enlace copiado al portapapeles");
                           setTimeout(() => setIcalCopied(false), 2000);
                         });
                       }}
                     >
-                      {icalCopied ? <Check className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4 text-slate-500" />}
-                    </button>
+                      {icalCopied ? <Check className="w-3.5 h-3.5 text-green-600" /> : <Copy className="w-3.5 h-3.5 text-slate-600" />}
+                      {icalCopied ? "¡Copiado!" : "Copiar"}
+                    </Button>
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Copiá esta URL y pegala en Booking.com Extranet → Calendario → iCal → "Importar reservas externas".
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Pegá esta URL en Booking.com Extranet → <em>Tarifas y Disponibilidad</em> (o <em>Calendario</em>) → <em>Sincronizar calendarios</em> → <strong>Conectar calendario</strong>.
                   </p>
                 </div>
-              )}
+              ) : null}
 
               {/* Booking iCal URL input */}
-              <FormField control={form.control} name="bookingIcalUrl" render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                    URL iCal de Booking.com (para importar al CRM)
-                  </FormLabel>
-                  <FormControl>
-                    <Input
-                      placeholder="https://ical.booking.com/v1/export?t=..."
-                      className="text-xs"
-                      {...field}
-                    />
-                  </FormControl>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    En Booking Extranet → Calendario → iCal → "Exportar calendario" y pegá el link aquí.
-                  </p>
-                  <FormMessage />
-                </FormItem>
-              )} />
+              <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-blue-100 dark:border-blue-900/40 space-y-3">
+                <FormField control={form.control} name="bookingIcalUrl" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      2. URL iCal de Booking.com (para importar al CRM)
+                    </FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder="https://ical.booking.com/v1/export?t=..."
+                        className="text-xs font-mono bg-slate-50 dark:bg-slate-800"
+                        {...field}
+                      />
+                    </FormControl>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      En Booking Extranet → Sincronizar calendarios → <strong>Exportar calendario</strong>. Copiá ese enlace de Booking y pegalo aquí.
+                    </p>
+                    <FormMessage />
+                  </FormItem>
+                )} />
 
-              {/* Airbnb iCal URL input */}
-              <FormField control={form.control} name="airbnbIcalUrl" render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                    URL iCal de Airbnb (para importar al CRM)
-                  </FormLabel>
-                  <FormControl>
-                    <Input
-                      placeholder="https://www.airbnb.com/calendar/ical/..."
-                      className="text-xs"
-                      {...field}
-                    />
-                  </FormControl>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    En Airbnb → Calendario → Disponibilidad → Sincronizar calendarios y pegá el link aquí.
-                  </p>
-                  <FormMessage />
-                </FormItem>
-              )} />
+                {/* Airbnb iCal URL input */}
+                <FormField control={form.control} name="airbnbIcalUrl" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      3. URL iCal de Airbnb (Opcional)
+                    </FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder="https://www.airbnb.com/calendar/ical/..."
+                        className="text-xs font-mono bg-slate-50 dark:bg-slate-800"
+                        {...field}
+                      />
+                    </FormControl>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      En Airbnb → Calendario → Disponibilidad → <em>Sincronizar calendarios</em> → <em>Exportar calendario</em>.
+                    </p>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+              </div>
             </div>
           </TabsContent>
 
