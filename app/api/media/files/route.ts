@@ -27,15 +27,16 @@ export async function GET(req: NextRequest) {
 
     try {
       const entries = await readdir(targetDir, { withFileTypes: true });
-      const imageExtensions = [".webp", ".png", ".jpg", ".jpeg", ".svg", ".gif", ".avif"];
+      const mediaExtensions = [".webp", ".png", ".jpg", ".jpeg", ".svg", ".gif", ".avif", ".webm", ".mp4", ".mov"];
 
       const files = await Promise.all(
         entries
-          .filter((e) => e.isFile() && imageExtensions.some((ext) => e.name.toLowerCase().endsWith(ext)))
+          .filter((e) => e.isFile() && mediaExtensions.some((ext) => e.name.toLowerCase().endsWith(ext)))
           .map(async (e) => {
             const filePath = path.join(targetDir, e.name);
             const fileStat = await stat(filePath).catch(() => null);
             const url = `/uploads/${sanitizedFolder}/${e.name}`;
+            const isVideo = /\.(webm|mp4|mov)$/i.test(e.name);
 
             // Generate clean readable display name from filename
             const cleanName = e.name
@@ -47,6 +48,7 @@ export async function GET(req: NextRequest) {
               name: cleanName || e.name,
               fileName: e.name,
               url,
+              type: isVideo ? "video" : "image",
               size: fileStat?.size || 0,
               createdAt: fileStat?.birthtime || new Date(),
             };

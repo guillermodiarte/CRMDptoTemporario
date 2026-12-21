@@ -32,6 +32,8 @@ export interface QuickReply {
   id: string;
   title: string;
   content: string;
+  imageUrl?: string;
+  videoUrl?: string;
   category?: string; // "Booking" | "Directo" | "Airbnb" | "Otro"
   description?: string;
 }

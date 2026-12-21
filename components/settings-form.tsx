@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { parseFlexibleNumber } from "@/lib/utils";
+import { copyQuickReplyToClipboard } from "@/lib/clipboard-utils";
 import { useRouter } from "next/navigation";
 import {
   Loader2,
@@ -52,6 +53,7 @@ import {
   RefreshCw,
   HardDrive,
   ShieldCheck,
+  Film,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -132,8 +134,9 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
 
   // Media Picker State
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [pickerTarget, setPickerTarget] = useState<{ field: string; slideId?: string } | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<{ field: string; slideId?: string; replyId?: string; mediaFilter?: "image" | "video" | "all" } | null>(null);
   const [pickerFolder, setPickerFolder] = useState<string>("slides");
+  const [uploadingReplyId, setUploadingReplyId] = useState<string | null>(null);
 
   // Site Config State (SuperAdmin only)
   const [siteConfig, setSiteConfig] = useState<SiteConfig>(SITE_CONFIG_DEFAULTS);
@@ -443,25 +446,59 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
 
   const handleTestCopyReply = async (reply: QuickReply) => {
     try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(reply.content);
-      } else {
-        const textArea = document.createElement("textarea");
-        textArea.value = reply.content;
-        textArea.style.position = "fixed";
-        textArea.style.left = "-999999px";
-        textArea.style.top = "-999999px";
-        document.body.appendChild(textArea);
-        textArea.focus();
-        textArea.select();
-        document.execCommand("copy");
-        textArea.remove();
-      }
+      const result = await copyQuickReplyToClipboard(reply);
       setCopiedReplyId(reply.id);
-      toast.success(`Copiado: "${reply.title}"`);
+      const cacheNote = result.fromCache ? " (desde caché local, 0 datos)" : " (descargado y guardado en caché)";
+      if (result.kind === "image") {
+        toast.success(`Imagen copiada: "${reply.title}"`, { description: `Listo para pegar${cacheNote}` });
+      } else if (result.kind === "video-shared") {
+        toast.success(`Video listo para compartir: "${reply.title}"`, { description: cacheNote.trim() });
+      } else if (result.kind === "video-downloaded") {
+        toast.success(`Video guardado desde caché: "${reply.title}"`, { description: `Arrástralo a WhatsApp Web${cacheNote}` });
+      } else {
+        toast.success(`Copiado: "${reply.title}"`);
+      }
       setTimeout(() => setCopiedReplyId(null), 2000);
-    } catch (e) {
-      toast.error("Error al copiar al portapapeles");
+    } catch (e: any) {
+      toast.error(e?.message || "Error al copiar al portapapeles");
+    }
+  };
+
+  const handleQuickReplyMediaUpload = async (
+    replyId: string,
+    mediaKind: "image" | "video",
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingReplyId(replyId);
+    try {
+      const formData = new FormData();
+      formData.append("files", file);
+      formData.append("folder", "respuestas");
+
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        body: formData,
+      });
+      if (!res.ok) throw new Error("Error al subir archivo");
+
+      const data = await res.json();
+      if (data.urls?.[0]) {
+        if (mediaKind === "video") {
+          handleUpdateQuickReply(replyId, { videoUrl: data.urls[0], imageUrl: undefined });
+          toast.success("Video convertido a WebM y guardado en Galería");
+        } else {
+          handleUpdateQuickReply(replyId, { imageUrl: data.urls[0], videoUrl: undefined });
+          toast.success("Imagen subida en WebP y guardada en Galería");
+        }
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "No se pudo subir el archivo");
+    } finally {
+      setUploadingReplyId(null);
+      e.target.value = "";
     }
   };
 
@@ -469,15 +506,30 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
   const handleMediaSelected = (url: string) => {
     if (!pickerTarget) return;
     const f = pickerTarget.field;
+    const isVid = /\.(webm|mp4|mov)$/i.test(url);
     if (f === "slideImage" && pickerTarget.slideId) {
       handleUpdateSlide(pickerTarget.slideId, { image: url });
+    } else if (f === "quickReplyImage" && pickerTarget.replyId) {
+      if (isVid) {
+        handleUpdateQuickReply(pickerTarget.replyId, { videoUrl: url, imageUrl: undefined });
+      } else {
+        handleUpdateQuickReply(pickerTarget.replyId, { imageUrl: url, videoUrl: undefined });
+      }
+    } else if (f === "quickReplyVideo" && pickerTarget.replyId) {
+      handleUpdateQuickReply(pickerTarget.replyId, { videoUrl: url, imageUrl: undefined });
     } else {
       setSiteConfig(prev => ({ ...prev, [f]: url }));
     }
   };
 
-  const openPicker = (field: string, folder = "slides", slideId?: string) => {
-    setPickerTarget({ field, slideId });
+  const openPicker = (
+    field: string,
+    folder = "slides",
+    slideId?: string,
+    replyId?: string,
+    mediaFilter: "image" | "video" | "all" = "all"
+  ) => {
+    setPickerTarget({ field, slideId, replyId, mediaFilter });
     setPickerFolder(folder);
     setPickerOpen(true);
   };
@@ -824,6 +876,7 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
         onOpenChange={setPickerOpen}
         onSelect={handleMediaSelected}
         initialFolder={pickerFolder}
+        mediaFilter={pickerTarget?.mediaFilter || "all"}
       />
 
       {/* Header */}
@@ -3247,11 +3300,146 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
                           </div>
                         </div>
 
+                        {/* Multimedia Adjunto (Imagen WebP o Video WebM) */}
+                        <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700/70 bg-white dark:bg-slate-900 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <Label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                                <ImageIcon className="w-3.5 h-3.5 text-emerald-600" />
+                                Imagen o Video para Enviar (Opcional)
+                              </Label>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                Las imágenes se convierten a WebP y los videos a WebM en Galería. Se guardan en caché local del dispositivo para no gastar datos en envíos repetidos.
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <input
+                                id={`reply-img-${reply.id}`}
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) => handleQuickReplyMediaUpload(reply.id, "image", e)}
+                              />
+                              <input
+                                id={`reply-vid-${reply.id}`}
+                                type="file"
+                                accept="video/*,.mp4,.webm,.mov"
+                                className="hidden"
+                                onChange={(e) => handleQuickReplyMediaUpload(reply.id, "video", e)}
+                              />
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={uploadingReplyId === reply.id}
+                                onClick={() => document.getElementById(`reply-img-${reply.id}`)?.click()}
+                                className="h-7 px-2.5 text-xs cursor-pointer"
+                              >
+                                {uploadingReplyId === reply.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
+                                ) : (
+                                  <Upload className="w-3.5 h-3.5 mr-1" />
+                                )}
+                                Subir Imagen
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={uploadingReplyId === reply.id}
+                                onClick={() => document.getElementById(`reply-vid-${reply.id}`)?.click()}
+                                className="h-7 px-2.5 text-xs cursor-pointer"
+                              >
+                                {uploadingReplyId === reply.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
+                                ) : (
+                                  <Film className="w-3.5 h-3.5 mr-1 text-indigo-500" />
+                                )}
+                                Subir Video
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => openPicker("quickReplyImage", "respuestas", undefined, reply.id, "all")}
+                                className="h-7 px-2.5 text-xs cursor-pointer"
+                              >
+                                <FolderOpen className="w-3.5 h-3.5 mr-1" />
+                                Galería
+                              </Button>
+                            </div>
+                          </div>
+
+                          {reply.imageUrl && (
+                            <div className="flex items-center gap-3 pt-1">
+                              <div className="relative w-20 h-14 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shrink-0">
+                                <img
+                                  src={reply.imageUrl}
+                                  alt={reply.title}
+                                  className="w-full h-full object-cover"
+                                />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-[11px] font-mono text-slate-600 dark:text-slate-300 truncate">
+                                  {reply.imageUrl}
+                                </p>
+                                <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
+                                  Modo Imagen activo — al hacer clic copiará esta imagen al portapapeles (con caché local)
+                                </p>
+                              </div>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleUpdateQuickReply(reply.id, { imageUrl: undefined })}
+                                className="h-7 px-2 text-xs text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer shrink-0"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 mr-1" />
+                                Quitar
+                              </Button>
+                            </div>
+                          )}
+
+                          {reply.videoUrl && (
+                            <div className="flex items-center gap-3 pt-1">
+                              <div className="relative w-24 h-14 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-black shrink-0">
+                                <video
+                                  src={reply.videoUrl}
+                                  muted
+                                  playsInline
+                                  preload="metadata"
+                                  className="w-full h-full object-cover"
+                                />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-[11px] font-mono text-slate-600 dark:text-slate-300 truncate">
+                                  {reply.videoUrl}
+                                </p>
+                                <p className="text-[10px] text-indigo-600 dark:text-indigo-400 font-medium">
+                                  Modo Video activo — comparte en WhatsApp (móvil) o guarda desde caché local (PC) sin re-descargar
+                                </p>
+                              </div>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleUpdateQuickReply(reply.id, { videoUrl: undefined })}
+                                className="h-7 px-2 text-xs text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer shrink-0"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 mr-1" />
+                                Quitar
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+
                         {/* Message Textarea */}
                         <div>
                           <div className="flex items-center justify-between mb-1.5">
                             <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                              Texto de la Respuesta (Se copiará al portapapeles) *
+                              {reply.imageUrl || reply.videoUrl
+                                ? "Texto de la Respuesta (Opcional si usa imagen o video)"
+                                : "Texto de la Respuesta (Se copiará al portapapeles) *"}
                             </Label>
                             <span className="text-[11px] text-slate-400">
                               {reply.content?.length || 0} caracteres
@@ -3260,7 +3448,7 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
                           <Textarea
                             value={reply.content}
                             onChange={(e) => handleUpdateQuickReply(reply.id, { content: e.target.value })}
-                            rows={4}
+                            rows={reply.imageUrl || reply.videoUrl ? 2 : 4}
                             placeholder="Escribe el texto exacto que se copiará al presionar el botón..."
                             className="text-xs bg-white dark:bg-slate-900 resize-y"
                           />

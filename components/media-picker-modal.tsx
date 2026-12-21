@@ -3,8 +3,12 @@
 import { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Loader2, Image as ImageIcon, Check, Folder, Search, Upload, X, ZoomIn } from "lucide-react";
+import { Loader2, Image as ImageIcon, Check, Folder, Search, Upload, X, ZoomIn, Film } from "lucide-react";
 import { toast } from "sonner";
+
+function isVideoUrl(url: string) {
+  return /\.(webm|mp4|mov)$/i.test(url);
+}
 
 function formatBytes(bytes: number) {
   if (!bytes || bytes === 0) return "";
@@ -19,12 +23,14 @@ interface MediaPickerModalProps {
   onSelect: (url: string) => void;
   initialFolder?: string;
   title?: string;
+  mediaFilter?: "image" | "video" | "all";
 }
 
 interface MediaItem {
   name: string;
   fileName: string;
   url: string;
+  type?: "image" | "video";
   size: number;
   createdAt: string;
 }
@@ -40,7 +46,8 @@ export function MediaPickerModal({
   onOpenChange,
   onSelect,
   initialFolder = "slides",
-  title = "Seleccionar Imagen de Galería",
+  title = "Seleccionar Archivo de Galería",
+  mediaFilter = "all",
 }: MediaPickerModalProps) {
   const [folders, setFolders] = useState<FolderItem[]>([]);
   const [selectedFolder, setSelectedFolder] = useState(initialFolder);
@@ -51,6 +58,14 @@ export function MediaPickerModal({
   const [selectedFile, setSelectedFile] = useState<MediaItem | null>(null);
   const [uploading, setUploading] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setSelectedFolder(initialFolder);
+      setSelectedUrl(null);
+      setSelectedFile(null);
+    }
+  }, [open, initialFolder]);
 
   useEffect(() => {
     if (!open) return;
@@ -188,7 +203,13 @@ export function MediaPickerModal({
                   <input
                     type="file"
                     multiple
-                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                    accept={
+                      mediaFilter === "video"
+                        ? "video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
+                        : mediaFilter === "image"
+                        ? "image/png,image/jpeg,image/webp,image/svg+xml"
+                        : "image/png,image/jpeg,image/webp,image/svg+xml,video/mp4,video/webm,video/quicktime"
+                    }
                     onChange={handleUpload}
                     disabled={uploading}
                     className="hidden"
@@ -221,8 +242,16 @@ export function MediaPickerModal({
                   </div>
                 ) : (
                   <div className="grid grid-cols-3 gap-2.5">
-                    {filteredFiles.map((file) => {
+                    {filteredFiles
+                      .filter((file) => {
+                        const isVid = file.type === "video" || isVideoUrl(file.url);
+                        if (mediaFilter === "video") return isVid;
+                        if (mediaFilter === "image") return !isVid;
+                        return true;
+                      })
+                      .map((file) => {
                       const isSelected = selectedUrl === file.url;
+                      const isVid = file.type === "video" || isVideoUrl(file.url);
                       return (
                         <div
                           key={file.url}
@@ -233,12 +262,28 @@ export function MediaPickerModal({
                               : "border-slate-200 dark:border-slate-700 hover:border-sky-400 dark:hover:border-sky-600"
                           }`}
                         >
-                          <img
-                            src={file.url}
-                            alt={file.name}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                            loading="lazy"
-                          />
+                          {isVid ? (
+                            <video
+                              src={file.url}
+                              muted
+                              playsInline
+                              preload="metadata"
+                              className="w-full h-full object-cover bg-black"
+                            />
+                          ) : (
+                            <img
+                              src={file.url}
+                              alt={file.name}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                              loading="lazy"
+                            />
+                          )}
+                          {isVid && (
+                            <div className="absolute top-1.5 left-1.5 bg-black/70 text-white px-1.5 py-0.5 rounded text-[9px] font-bold flex items-center gap-1">
+                              <Film className="w-2.5 h-2.5" />
+                              VIDEO
+                            </div>
+                          )}
                           {isSelected && (
                             <div className="absolute top-1.5 right-1.5 bg-sky-500 text-white p-1 rounded-full shadow-md">
                               <Check className="w-3 h-3" />
@@ -271,20 +316,31 @@ export function MediaPickerModal({
                     className="relative rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex-shrink-0 group"
                     style={{ aspectRatio: "16/10" }}
                   >
-                    <img
-                      src={selectedFile.url}
-                      alt={selectedFile.name}
-                      className="w-full h-full object-contain"
-                    />
-                    <button
-                      onClick={() => setLightboxOpen(true)}
-                      className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"
-                      title="Ver en tamaño completo"
-                    >
-                      <div className="bg-white/90 dark:bg-slate-900/90 rounded-full p-2 shadow-lg">
-                        <ZoomIn className="w-4 h-4 text-slate-700 dark:text-slate-200" />
-                      </div>
-                    </button>
+                    {selectedFile.type === "video" || isVideoUrl(selectedFile.url) ? (
+                      <video
+                        src={selectedFile.url}
+                        controls
+                        playsInline
+                        className="w-full h-full object-contain bg-black"
+                      />
+                    ) : (
+                      <>
+                        <img
+                          src={selectedFile.url}
+                          alt={selectedFile.name}
+                          className="w-full h-full object-contain"
+                        />
+                        <button
+                          onClick={() => setLightboxOpen(true)}
+                          className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"
+                          title="Ver en tamaño completo"
+                        >
+                          <div className="bg-white/90 dark:bg-slate-900/90 rounded-full p-2 shadow-lg">
+                            <ZoomIn className="w-4 h-4 text-slate-700 dark:text-slate-200" />
+                          </div>
+                        </button>
+                      </>
+                    )}
                   </div>
 
                   <div className="flex flex-col gap-2 flex-shrink-0">
@@ -340,7 +396,9 @@ export function MediaPickerModal({
                 disabled={!selectedUrl}
                 className="bg-sky-600 hover:bg-sky-500 text-white cursor-pointer font-semibold"
               >
-                Seleccionar Imagen
+                {selectedFile && (selectedFile.type === "video" || isVideoUrl(selectedFile.url))
+                  ? "Seleccionar Video"
+                  : "Seleccionar Imagen"}
               </Button>
             </div>
           </div>

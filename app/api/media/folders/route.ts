@@ -11,6 +11,7 @@ const STANDARD_FOLDERS = [
   { id: "slides", name: "Slides de Portada", isCustom: false, icon: "Images" },
   { id: "logos", name: "Logos & Marcas", isCustom: false, icon: "Tag" },
   { id: "guia", name: "Guía y Turismo", isCustom: false, icon: "MapPin" },
+  { id: "respuestas", name: "Respuestas Rápidas", isCustom: false, icon: "MessageSquare" },
   { id: "avatars", name: "Avatares de Usuarios", isCustom: false, icon: "User" },
   { id: "general", name: "General / Login", isCustom: false, icon: "Folder" },
 ];

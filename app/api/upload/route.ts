@@ -3,6 +3,7 @@ import { writeFile, mkdir, readdir } from "fs/promises";
 import path from "path";
 import { auth } from "@/auth";
 import { optimizeImageBuffer } from "@/lib/image-optimizer";
+import { optimizeVideoToWebm } from "@/lib/video-optimizer";
 import { getUploadsRoot } from "@/lib/uploads-path";
 
 /**
@@ -18,6 +19,7 @@ function getFolderPrefix(subDir: string): string {
     icons: "icon",
     avatars: "avatar",
     guia: "guia",
+    respuestas: "respuesta",
   };
   return map[base.toLowerCase()] || "foto";
 }
@@ -92,19 +94,39 @@ export async function POST(req: NextRequest) {
     const prefix = getFolderPrefix(subDir);
     // Track sequential counter across multiple files uploaded at once
     let nextNum = await getNextSequentialNumber(uploadsDir, prefix, "webp");
+    let nextVideoNum = await getNextSequentialNumber(uploadsDir, prefix, "webm");
 
     for (const file of files) {
       const bytes = await file.arrayBuffer();
       const rawBuffer = Buffer.from(bytes);
-      const isSvg = file.type === "image/svg+xml" || file.name.toLowerCase().endsWith(".svg");
+      const lowerName = file.name.toLowerCase();
+      const isSvg = file.type === "image/svg+xml" || lowerName.endsWith(".svg");
+      const isVideo =
+        file.type.startsWith("video/") ||
+        /\.(mp4|mov|avi|mkv|webm|m4v|3gp)$/i.test(lowerName);
 
       let bufferToWrite: Buffer | any = rawBuffer;
-      let extension = isSvg ? "svg" : "webp";
+      let extension = isSvg ? "svg" : isVideo ? "webm" : "webp";
+
+      if (isVideo) {
+        const { buffer: webmBuffer, extension: vidExt } = await optimizeVideoToWebm(rawBuffer, file.name);
+        bufferToWrite = webmBuffer;
+        extension = vidExt;
+        const currentNum = await getNextSequentialNumber(uploadsDir, prefix, extension);
+        const seqNum = Math.max(nextVideoNum, currentNum);
+        const filename = `${prefix}-${seqNum}.${extension}`;
+        const filepath = path.join(uploadsDir, filename);
+
+        await writeFile(filepath, bufferToWrite);
+        uploadedUrls.push(`/uploads/${subDir}/${filename}`);
+        nextVideoNum = seqNum + 1;
+        continue;
+      }
 
       if (!isSvg) {
         // For icons folder, preserve original format (especially PNG with alpha channel for PWA icons)
         const isIconFolder = subDir === "icons";
-        const isPng = file.type === "image/png" || file.name.toLowerCase().endsWith(".png");
+        const isPng = file.type === "image/png" || lowerName.endsWith(".png");
         const format = (isIconFolder && isPng) ? "original" : "webp";
 
         // Auto-resize and compress for optimal performance

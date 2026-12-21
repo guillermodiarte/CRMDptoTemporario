@@ -46,7 +46,12 @@ import {
   Download,
   AlertCircle,
   RefreshCw,
+  Film,
 } from "lucide-react";
+
+function isVideoMediaUrl(url: string) {
+  return /\.(webm|mp4|mov)$/i.test(url);
+}
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -134,12 +139,23 @@ function Lightbox({ images, index, onClose }: { images: GalleryImage[]; index: n
           </button>
         </>
       )}
-      <img
-        src={images[current].url}
-        alt={images[current].name}
-        className="max-w-full max-h-[88vh] object-contain rounded-xl select-none"
-        onClick={e => e.stopPropagation()}
-      />
+      {isVideoMediaUrl(images[current].url) ? (
+        <video
+          src={images[current].url}
+          controls
+          autoPlay
+          playsInline
+          className="max-w-full max-h-[85vh] rounded-xl bg-black"
+          onClick={e => e.stopPropagation()}
+        />
+      ) : (
+        <img
+          src={images[current].url}
+          alt={images[current].name}
+          className="max-w-full max-h-[88vh] object-contain rounded-xl select-none"
+          onClick={e => e.stopPropagation()}
+        />
+      )}
       <p className="absolute bottom-16 left-1/2 -translate-x-1/2 text-white/70 text-sm font-medium">
         {images[current].name} — {current + 1} / {images.length}
       </p>
@@ -231,17 +247,33 @@ function DeptSortableCard({
         </button>
       )}
 
-      {/* Image Preview */}
+      {/* Image / Video Preview */}
       <div
         className="relative aspect-4/3 overflow-hidden bg-slate-100 dark:bg-slate-800 cursor-pointer"
         onClick={() => (isSelectMode ? onToggleSelect() : onLightbox())}
       >
-        <img
-          src={image.url}
-          alt={image.name}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 select-none"
-          loading="lazy"
-        />
+        {isVideoMediaUrl(image.url) ? (
+          <>
+            <video
+              src={image.url}
+              muted
+              playsInline
+              preload="metadata"
+              className="w-full h-full object-cover bg-black select-none"
+            />
+            <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-bold flex items-center gap-1">
+              <Film className="w-3 h-3" />
+              VIDEO
+            </div>
+          </>
+        ) : (
+          <img
+            src={image.url}
+            alt={image.name}
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 select-none"
+            loading="lazy"
+          />
+        )}
         <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
           <ZoomIn className="w-7 h-7 text-white drop-shadow" />
         </div>
@@ -335,17 +367,33 @@ function WebMediaCard({
         </button>
       )}
 
-      {/* Image Preview */}
+      {/* Image / Video Preview */}
       <div
         className="relative aspect-4/3 overflow-hidden bg-slate-100 dark:bg-slate-800 cursor-pointer"
         onClick={() => (isSelectMode ? onToggleSelect() : onLightbox())}
       >
-        <img
-          src={image.url}
-          alt={image.name}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 select-none"
-          loading="lazy"
-        />
+        {isVideoMediaUrl(image.url) ? (
+          <>
+            <video
+              src={image.url}
+              muted
+              playsInline
+              preload="metadata"
+              className="w-full h-full object-cover bg-black select-none"
+            />
+            <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-bold flex items-center gap-1">
+              <Film className="w-3 h-3" />
+              VIDEO
+            </div>
+          </>
+        ) : (
+          <img
+            src={image.url}
+            alt={image.name}
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 select-none"
+            loading="lazy"
+          />
+        )}
         <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
           <ZoomIn className="w-7 h-7 text-white drop-shadow" />
         </div>
@@ -1229,7 +1277,11 @@ export function DepartmentGalleryClient({
                   <input
                     type="file"
                     multiple
-                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                    accept={
+                      activeSection === "web"
+                        ? "image/png,image/jpeg,image/webp,image/svg+xml,video/mp4,video/webm,video/quicktime"
+                        : "image/png,image/jpeg,image/webp,image/svg+xml"
+                    }
                     onChange={handleUploadFiles}
                     disabled={uploading || importingZip}
                     className="hidden"
