@@ -191,15 +191,11 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const promises: Promise<Response>[] = [
+        const [settingsRes, suppliesRes, siteConfigRes] = await Promise.all([
           fetch("/api/settings"),
           fetch("/api/supplies"),
-        ];
-        if (isSuperAdmin) {
-          promises.push(fetch("/api/site-config"));
-        }
-
-        const [settingsRes, suppliesRes, siteConfigRes] = await Promise.all(promises);
+          fetch("/api/site-config"),
+        ]);
 
         if (settingsRes && settingsRes.ok) {
           const data = await settingsRes.json();
@@ -393,9 +389,20 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
     });
   };
 
+  const isCurrentUserQuickRepliesEnabled =
+    !!userEmail &&
+    quickRepliesSettings.enabledUsers.some(
+      e => e.toLowerCase().trim() === userEmail
+    );
+
+  const canAccessQuickRepliesTab = isSuperAdmin || isCurrentUserQuickRepliesEnabled;
+  const effectiveQuickRepliesEmail = isSuperAdmin
+    ? selectedUserEmail
+    : (userEmail || selectedUserEmail);
+
   const currentUserReplies: QuickReply[] =
-    quickRepliesSettings.userReplies[selectedUserEmail] ||
-    quickRepliesSettings.userReplies[selectedUserEmail.toLowerCase()] ||
+    quickRepliesSettings.userReplies[effectiveQuickRepliesEmail] ||
+    quickRepliesSettings.userReplies[effectiveQuickRepliesEmail.toLowerCase()] ||
     DEFAULT_QUICK_REPLIES;
 
   const updateCurrentUserReplies = (replies: QuickReply[]) => {
@@ -403,9 +410,40 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
       ...quickRepliesSettings,
       userReplies: {
         ...quickRepliesSettings.userReplies,
-        [selectedUserEmail]: replies,
+        [effectiveQuickRepliesEmail]: replies,
       },
     });
+  };
+
+  const handleSaveQuickReplies = async () => {
+    if (isSuperAdmin) {
+      await handleSaveSiteConfig();
+      return;
+    }
+
+    setSavingSiteConfig(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const res = await fetch("/api/quick-replies", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ replies: currentUserReplies }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || "Error al guardar respuestas rápidas");
+      }
+      setSuccess("Tus respuestas rápidas se guardaron exitosamente.");
+      toast.success("Respuestas rápidas guardadas");
+      router.refresh();
+      setTimeout(() => setSuccess(null), 3000);
+    } catch (err: any) {
+      setError(err.message);
+      toast.error(err.message || "Error al guardar respuestas rápidas");
+    } finally {
+      setSavingSiteConfig(false);
+    }
   };
 
   const handleAddQuickReply = () => {
@@ -977,17 +1015,22 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
             >
               <Mail className="w-4 h-4 text-violet-500" /> Correo SMTP
             </button>
-
-            <button
-              onClick={() => setActiveTab("respuestas")}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer shrink-0 ${activeTab === "respuestas"
-                ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                }`}
-            >
-              <ClipboardCopy className="w-4 h-4 text-emerald-500" /> Respuestas Rápidas ({quickRepliesSettings.enabledUsers.length} activo{quickRepliesSettings.enabledUsers.length === 1 ? "" : "s"})
-            </button>
           </>
+        )}
+
+        {canAccessQuickRepliesTab && (
+          <button
+            onClick={() => setActiveTab("respuestas")}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer shrink-0 ${activeTab === "respuestas"
+              ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
+              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+              }`}
+          >
+            <ClipboardCopy className="w-4 h-4 text-emerald-500" />{" "}
+            {isSuperAdmin
+              ? `Respuestas Rápidas (${quickRepliesSettings.enabledUsers.length} activo${quickRepliesSettings.enabledUsers.length === 1 ? "" : "s"})`
+              : "Respuestas Rápidas"}
+          </button>
         )}
       </div>
 
@@ -3098,7 +3141,7 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
       )}
 
       {/* ── TAB 8: RESPUESTAS RÁPIDAS (PORTAPAPELES DASHBOARD) ── */}
-      {isSuperAdmin && activeTab === "respuestas" && (
+      {canAccessQuickRepliesTab && activeTab === "respuestas" && (
         <div className="space-y-6 animate-in fade-in duration-200">
           <Card className="border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
             <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -3107,7 +3150,9 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
                   <ClipboardCopy className="w-5 h-5 text-emerald-500" /> Respuestas Rápidas (Portapapeles del Dashboard)
                 </CardTitle>
                 <CardDescription className="text-slate-500 dark:text-slate-400">
-                  Controla qué usuarios tienen acceso al widget de respuestas rápidas y personaliza las respuestas de cada uno de ellos.
+                  {isSuperAdmin
+                    ? "Controla qué usuarios tienen acceso al widget de respuestas rápidas y personaliza las respuestas de cada uno de ellos."
+                    : "Personaliza tus botones de respuestas rápidas (texto, imagen o video) que aparecen en tu Panel General."}
                 </CardDescription>
               </div>
 
@@ -3136,7 +3181,8 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
             </CardHeader>
 
             <CardContent className="space-y-6">
-              {/* Selector de Usuario y Toggle de Activación */}
+              {/* Selector de Usuario y Toggle de Activación (Solo SuperAdmin) */}
+              {isSuperAdmin && (
               <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 space-y-4">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="space-y-1.5 flex-1 max-w-md">
@@ -3199,6 +3245,7 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
                   </span>
                 </div>
               </div>
+              )}
 
               {/* Listado de Respuestas Rápidas del Usuario Seleccionado */}
               <div className="space-y-4">
@@ -3491,7 +3538,7 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
 
               <div className="flex justify-end pt-4 border-t border-slate-200 dark:border-slate-800">
                 <Button
-                  onClick={handleSaveSiteConfig}
+                  onClick={handleSaveQuickReplies}
                   disabled={savingSiteConfig}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
                 >

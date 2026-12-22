@@ -27,7 +27,11 @@ export async function GET() {
 
     const isSuperAdmin = (session.user as any).isSuperAdmin === true;
     if (!isSuperAdmin) {
-      return NextResponse.json({ folders: [] });
+      return NextResponse.json({
+        folders: [
+          { id: "respuestas", name: "Respuestas Rápidas", isCustom: false, icon: "MessageSquare" },
+        ],
+      });
     }
 
     // Load custom folders from DB
