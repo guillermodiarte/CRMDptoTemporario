@@ -96,19 +96,23 @@ export interface CopyQuickReplyResult {
 export async function copyQuickReplyToClipboard(
   reply: QuickReply
 ): Promise<CopyQuickReplyResult> {
-  // 1. Video Quick Reply (uses local cache + Web Share on mobile or instant local save on PC)
+  // 1. Video Quick Reply (uses local cache + converts .webm -> .mp4 once for WhatsApp compatibility)
   if (reply.videoUrl) {
-    const { blob, fromCache } = await fetchMediaWithLocalCache(reply.videoUrl);
-    const ext = reply.videoUrl.split(".").pop()?.split("?")[0] || "webm";
+    const isMp4 = reply.videoUrl.toLowerCase().endsWith(".mp4");
+    const fetchUrl = isMp4
+      ? reply.videoUrl
+      : `/api/media/whatsapp-video?url=${encodeURIComponent(reply.videoUrl)}`;
+
+    const { blob, fromCache } = await fetchMediaWithLocalCache(fetchUrl);
     const safeTitle = (reply.title || "video")
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "");
-    const fileName = `${safeTitle || "video"}.${ext}`;
-    const mimeType = blob.type || (ext === "mp4" ? "video/mp4" : "video/webm");
-    const file = new File([blob], fileName, { type: mimeType });
+    const fileName = `${safeTitle || "video"}.mp4`;
+    const file = new File([blob], fileName, { type: "video/mp4" });
 
-    // Try native Share Sheet with file (works on Android/iOS/macOS Safari -> WhatsApp)
+    // Use native Share Sheet with file (Android, iOS, macOS) passing ONLY `files`
+    // (omitting `title`/`text` so WhatsApp Share Extension doesn't receive a second item).
     if (
       typeof navigator !== "undefined" &&
       typeof navigator.share === "function" &&
@@ -118,7 +122,6 @@ export async function copyQuickReplyToClipboard(
       try {
         await navigator.share({
           files: [file],
-          title: reply.title,
         });
         return { kind: "video-shared", fromCache };
       } catch (shareErr: any) {

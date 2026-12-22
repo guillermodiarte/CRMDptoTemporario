@@ -61,3 +61,45 @@ export async function optimizeVideoToWebm(
     await unlink(tmpOutput).catch(() => {});
   }
 }
+
+/**
+ * Converts a local video file (e.g. .webm in uploads) to a WhatsApp-compatible
+ * MP4 (H.264 + AAC + yuv420p + faststart) buffer for one-time client caching.
+ */
+export async function convertVideoFileToMp4(inputFilePath: string): Promise<Buffer> {
+  const tmpId = crypto.randomBytes(8).toString("hex");
+  const tmpOutput = path.join(os.tmpdir(), `crm-wa-${tmpId}.mp4`);
+
+  try {
+    await execFileAsync(
+      "ffmpeg",
+      [
+        "-y",
+        "-i",
+        inputFilePath,
+        "-vf",
+        "scale='min(1280,iw)':'min(720,ih)':force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "26",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        tmpOutput,
+      ],
+      { timeout: 55000 }
+    );
+
+    return await readFile(tmpOutput);
+  } finally {
+    await unlink(tmpOutput).catch(() => {});
+  }
+}
