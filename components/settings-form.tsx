@@ -142,6 +142,10 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
   const [siteConfig, setSiteConfig] = useState<SiteConfig>(SITE_CONFIG_DEFAULTS);
   const [savingSiteConfig, setSavingSiteConfig] = useState(false);
 
+  // Isolated per-user Quick Replies state (for non-SuperAdmin users)
+  const [ownQuickRepliesEnabled, setOwnQuickRepliesEnabled] = useState(false);
+  const [ownQuickReplies, setOwnQuickReplies] = useState<QuickReply[]>(DEFAULT_QUICK_REPLIES);
+
   // Settings State
   const [startYear, setStartYear] = useState<string>("2026");
   const [endYear, setEndYear] = useState<string>("2036");
@@ -191,10 +195,10 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [settingsRes, suppliesRes, siteConfigRes] = await Promise.all([
+        const [settingsRes, suppliesRes, extraRes] = await Promise.all([
           fetch("/api/settings"),
           fetch("/api/supplies"),
-          fetch("/api/site-config"),
+          isSuperAdmin ? fetch("/api/site-config") : fetch("/api/quick-replies"),
         ]);
 
         if (settingsRes && settingsRes.ok) {
@@ -210,9 +214,14 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
           setSupplies(data.supplies || []);
         }
 
-        if (siteConfigRes && siteConfigRes.ok) {
-          const cfgData = await siteConfigRes.json();
-          setSiteConfig(prev => ({ ...SITE_CONFIG_DEFAULTS, ...prev, ...cfgData }));
+        if (extraRes && extraRes.ok) {
+          const extraData = await extraRes.json();
+          if (isSuperAdmin) {
+            setSiteConfig(prev => ({ ...SITE_CONFIG_DEFAULTS, ...prev, ...extraData }));
+          } else {
+            setOwnQuickRepliesEnabled(extraData.enabled === true);
+            setOwnQuickReplies(Array.isArray(extraData.replies) ? extraData.replies : DEFAULT_QUICK_REPLIES);
+          }
         }
       } catch (error) {
         console.error("Failed to fetch data", error);
@@ -389,29 +398,32 @@ export function SettingsForm({ activeParkingCount = 0, users = [] }: SettingsFor
     });
   };
 
-  const isCurrentUserQuickRepliesEnabled =
-    !!userEmail &&
-    quickRepliesSettings.enabledUsers.some(
-      e => e.toLowerCase().trim() === userEmail
-    );
+  const canAccessQuickRepliesTab = isSuperAdmin || ownQuickRepliesEnabled;
 
-  const canAccessQuickRepliesTab = isSuperAdmin || isCurrentUserQuickRepliesEnabled;
-  const effectiveQuickRepliesEmail = isSuperAdmin
-    ? selectedUserEmail
-    : (userEmail || selectedUserEmail);
+  const superAdminMatchedEntry = Object.entries(quickRepliesSettings.userReplies).find(
+    ([key]) => key.toLowerCase().trim() === selectedUserEmail.toLowerCase().trim()
+  );
 
-  const currentUserReplies: QuickReply[] =
-    quickRepliesSettings.userReplies[effectiveQuickRepliesEmail] ||
-    quickRepliesSettings.userReplies[effectiveQuickRepliesEmail.toLowerCase()] ||
-    DEFAULT_QUICK_REPLIES;
+  const currentUserReplies: QuickReply[] = isSuperAdmin
+    ? (superAdminMatchedEntry ? superAdminMatchedEntry[1] : DEFAULT_QUICK_REPLIES)
+    : ownQuickReplies;
 
   const updateCurrentUserReplies = (replies: QuickReply[]) => {
+    if (!isSuperAdmin) {
+      setOwnQuickReplies(replies);
+      return;
+    }
+    const targetEmail = selectedUserEmail.toLowerCase().trim();
+    const cleaned: Record<string, QuickReply[]> = {};
+    for (const [k, v] of Object.entries(quickRepliesSettings.userReplies)) {
+      if (k.toLowerCase().trim() !== targetEmail) {
+        cleaned[k] = v;
+      }
+    }
+    cleaned[selectedUserEmail] = replies;
     updateQuickRepliesSettings({
       ...quickRepliesSettings,
-      userReplies: {
-        ...quickRepliesSettings.userReplies,
-        [effectiveQuickRepliesEmail]: replies,
-      },
+      userReplies: cleaned,
     });
   };
 

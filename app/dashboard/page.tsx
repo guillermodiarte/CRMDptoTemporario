@@ -46,9 +46,13 @@ export default async function DashboardPage() {
 
         if (userEmail && enabledUsers.includes(userEmail)) {
           hasQuickRepliesEnabled = true;
-          const userSpecificReplies = parsed.userReplies?.[userEmail] || parsed.userReplies?.[session?.user?.email || ""];
-          if (Array.isArray(userSpecificReplies) && userSpecificReplies.length > 0) {
-            quickReplies = userSpecificReplies;
+          const userRepliesMap = (parsed.userReplies && typeof parsed.userReplies === "object") ? parsed.userReplies : {};
+          const matchedEntry = Object.entries(userRepliesMap).find(
+            ([key]) => key.toLowerCase().trim() === userEmail
+          );
+          const userSpecificReplies = matchedEntry ? matchedEntry[1] : undefined;
+          if (Array.isArray(userSpecificReplies)) {
+            quickReplies = userSpecificReplies as QuickReply[];
           } else {
             quickReplies = DEFAULT_QUICK_REPLIES;
           }
