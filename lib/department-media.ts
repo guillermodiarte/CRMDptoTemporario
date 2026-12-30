@@ -230,6 +230,7 @@ export async function syncAllDepartmentsImages(): Promise<
       name: true,
       images: true,
       color: true,
+      sessionId: true,
     },
     orderBy: { name: "asc" },
   });
