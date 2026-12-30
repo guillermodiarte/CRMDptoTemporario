@@ -98,7 +98,11 @@ export async function resolveDepartmentFolder(dept: {
         const isolatedFolderName = `${sanitizedBase}_${suffix}`;
         const isolatedFolderPath = path.join(baseDir, isolatedFolderName);
         if (!fs.existsSync(isolatedFolderPath)) {
-          fs.mkdirSync(isolatedFolderPath, { recursive: true });
+          try {
+            fs.mkdirSync(isolatedFolderPath, { recursive: true });
+          } catch (mkdirErr) {
+            console.warn(`Could not create isolated folder ${isolatedFolderPath}:`, mkdirErr);
+          }
         }
         return {
           folderName: isolatedFolderName,
@@ -126,6 +130,12 @@ export async function syncDepartmentImages(dept: {
     const { folderName, folderPath, relativePublicUrl } = await resolveDepartmentFolder(dept);
 
     if (!fs.existsSync(folderPath)) {
+      if (dept.images && dept.images !== "[]") {
+        await prisma.department.update({
+          where: { id: dept.id },
+          data: { images: "[]" },
+        });
+      }
       return [];
     }
 
