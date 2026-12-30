@@ -66,6 +66,52 @@ export function getDepartmentFolder(dept: { id?: string; name: string }): {
   };
 }
 
+export async function resolveDepartmentFolder(dept: {
+  id?: string;
+  name: string;
+  sessionId?: string | null;
+}): Promise<{
+  folderName: string;
+  folderPath: string;
+  relativePublicUrl: string;
+}> {
+  const baseDir = getDeptUploadsBaseDir();
+  const sanitizedBase = dept.name
+    .trim()
+    .replace(/[/\\?%*:|"<>]/g, "_")
+    .replace(/\s+/g, "_");
+  const normTarget = normalizeDeptName(dept.name);
+
+  // Check if another department in a DIFFERENT session shares the same normalized name
+  if (dept.id) {
+    const sameNameDepts = await prisma.department.findMany({
+      where: { type: "APARTMENT" },
+      select: { id: true, name: true, sessionId: true, createdAt: true },
+      orderBy: { createdAt: "asc" },
+    });
+
+    const matches = sameNameDepts.filter((d) => normalizeDeptName(d.name) === normTarget);
+    if (matches.length > 1) {
+      const firstDept = matches[0];
+      if (firstDept.id !== dept.id) {
+        const suffix = (dept.sessionId || dept.id).slice(-6);
+        const isolatedFolderName = `${sanitizedBase}_${suffix}`;
+        const isolatedFolderPath = path.join(baseDir, isolatedFolderName);
+        if (!fs.existsSync(isolatedFolderPath)) {
+          fs.mkdirSync(isolatedFolderPath, { recursive: true });
+        }
+        return {
+          folderName: isolatedFolderName,
+          folderPath: isolatedFolderPath,
+          relativePublicUrl: `/uploads/departamentos/${isolatedFolderName}`,
+        };
+      }
+    }
+  }
+
+  return getDepartmentFolder(dept);
+}
+
 /**
  * Scans disk folder for a department, merges new disk files with existing DB images,
  * cleans up removed files, and updates DB if needed.
@@ -73,10 +119,11 @@ export function getDepartmentFolder(dept: { id?: string; name: string }): {
 export async function syncDepartmentImages(dept: {
   id: string;
   name: string;
+  sessionId?: string | null;
   images?: string | null;
 }): Promise<string[]> {
   try {
-    const { folderName, folderPath, relativePublicUrl } = getDepartmentFolder(dept);
+    const { folderName, folderPath, relativePublicUrl } = await resolveDepartmentFolder(dept);
 
     if (!fs.existsSync(folderPath)) {
       return [];

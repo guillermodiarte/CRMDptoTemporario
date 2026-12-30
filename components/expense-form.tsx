@@ -18,6 +18,9 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Department } from "@prisma/client";
 import { formatCurrency, parseFlexibleNumber, zFlexibleNumber, zFlexibleNumberOptional } from "@/lib/utils";
+import { MediaPickerModal } from "./media-picker-modal";
+import { Upload, FolderOpen, Trash2, Loader2, Image as ImageIcon } from "lucide-react";
+import { toast } from "sonner";
 
 const formSchema = z.object({
   type: z.enum(["COMMISSION", "TAX", "SUPPLY"]),
@@ -50,6 +53,9 @@ export function ExpenseForm({
 }: ExpenseFormProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [receiptImage, setReceiptImage] = useState<string>(initialData?.receiptImage || "");
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const getInitialMode = (): PaymentMode => {
     if (initialData?.paidFromCash) return "cash";
@@ -105,6 +111,7 @@ export function ExpenseForm({
 
   useEffect(() => {
     setPaymentMode(getInitialMode());
+    setReceiptImage(initialData?.receiptImage || "");
     if (initialData) {
       form.reset({
         type: initialData.type,
@@ -136,6 +143,35 @@ export function ExpenseForm({
         ? "bg-slate-50 border-slate-200 dark:bg-slate-800/40 dark:border-slate-700"
         : "bg-red-50/80 border-red-200 dark:bg-red-950/30 dark:border-red-800";
 
+  const handleReceiptUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingImage(true);
+    try {
+      const formData = new FormData();
+      formData.append("files", file);
+      formData.append("folder", "finanzas");
+
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        body: formData,
+      });
+      if (!res.ok) throw new Error("Error al subir comprobante");
+
+      const data = await res.json();
+      if (data.urls?.[0]) {
+        setReceiptImage(data.urls[0]);
+        toast.success("Comprobante optimizado en WebP y guardado en Galería");
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "No se pudo subir la imagen");
+    } finally {
+      setUploadingImage(false);
+      e.target.value = "";
+    }
+  };
+
   async function onSubmit(values: z.infer<typeof formSchema>) {
     if (!paymentMode) {
       alert("Por favor selecciona quién pagó este gasto");
@@ -152,6 +188,7 @@ export function ExpenseForm({
         departmentId: values.departmentId === "global" ? null : values.departmentId,
         paymentReceiverId,
         paidFromCash,
+        receiptImage: receiptImage || null,
       };
 
       const url = initialData?.id
@@ -173,6 +210,15 @@ export function ExpenseForm({
   }
 
   return (
+    <>
+    <MediaPickerModal
+      open={pickerOpen}
+      onOpenChange={setPickerOpen}
+      onSelect={(url) => setReceiptImage(url)}
+      initialFolder="finanzas"
+      mediaFilter="image"
+      title="Seleccionar Comprobante de Galería"
+    />
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3.5">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -397,10 +443,90 @@ export function ExpenseForm({
           </div>
         )}
 
-        <Button type="submit" className="w-full h-10 mt-1" disabled={loading}>
+        {/* Comprobante / Imagen (Opcional) */}
+        <div className="rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-900/50 p-3 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                <ImageIcon className="w-3.5 h-3.5 text-sky-600" />
+                Comprobante / Foto (Opcional)
+              </label>
+              <p className="text-[11px] text-muted-foreground">
+                Se optimiza automáticamente en WebP y se guarda en Galería (Finanzas / Comprobantes).
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                id="expense-receipt-upload"
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleReceiptUpload}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={uploadingImage}
+                onClick={() => document.getElementById("expense-receipt-upload")?.click()}
+                className="h-7 px-2.5 text-xs cursor-pointer"
+              >
+                {uploadingImage ? (
+                  <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
+                ) : (
+                  <Upload className="w-3.5 h-3.5 mr-1" />
+                )}
+                Subir
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setPickerOpen(true)}
+                className="h-7 px-2.5 text-xs cursor-pointer"
+              >
+                <FolderOpen className="w-3.5 h-3.5 mr-1" />
+                Galería
+              </Button>
+            </div>
+          </div>
+
+          {receiptImage && (
+            <div className="flex items-center gap-3 pt-1">
+              <a
+                href={receiptImage}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-16 h-12 rounded-md overflow-hidden border border-slate-200 dark:border-slate-700 bg-white shrink-0"
+              >
+                <img
+                  src={receiptImage}
+                  alt="Comprobante"
+                  className="w-full h-full object-cover"
+                />
+              </a>
+              <span className="text-[11px] font-mono text-muted-foreground truncate flex-1">
+                {receiptImage}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setReceiptImage("")}
+                className="h-7 px-2 text-xs text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer shrink-0"
+              >
+                <Trash2 className="w-3.5 h-3.5 mr-1" />
+                Quitar
+              </Button>
+            </div>
+          )}
+        </div>
+
+        <Button type="submit" className="w-full h-10 mt-1" disabled={loading || uploadingImage}>
           {loading ? "Guardando..." : initialData?.id ? "Actualizar Gasto" : "Guardar Gasto"}
         </Button>
       </form>
     </Form>
+    </>
   );
 }

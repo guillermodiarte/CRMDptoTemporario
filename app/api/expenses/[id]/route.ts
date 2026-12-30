@@ -16,7 +16,7 @@ export async function PATCH(
 
     const { id } = await params;
     const body = await req.json();
-    const { type, description, amount, departmentId, date, quantity, unitPrice, isDeleted, paymentReceiverId, paidFromCash } = body;
+    const { type, description, amount, departmentId, date, quantity, unitPrice, isDeleted, paymentReceiverId, paidFromCash, receiptImage } = body;
 
 
     const sessionId = await requireSessionId();
@@ -44,6 +44,7 @@ export async function PATCH(
         departmentId: departmentId || null,
         paymentReceiverId: paidFromCash ? null : (paymentReceiverId !== undefined ? (paymentReceiverId || null) : undefined),
         paidFromCash: paidFromCash !== undefined ? !!paidFromCash : undefined,
+        receiptImage: receiptImage !== undefined ? (receiptImage || null) : undefined,
         date: date ? new Date(`${date}T12:00:00`) : undefined,
         isDeleted: cleanIsDeleted,
       },

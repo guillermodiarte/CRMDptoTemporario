@@ -166,6 +166,7 @@ export function DepartmentForm({ setOpen, initialData, forcedType }: DepartmentF
     // Pass the current department name so files are stored in a subfolder
     const deptName = form.getValues("name") || initialData?.name;
     if (deptName) formData.append("department", deptName);
+    if (initialData?.id) formData.append("departmentId", initialData.id);
     try {
       const res = await fetch("/api/upload", { method: "POST", body: formData });
       if (!res.ok) throw new Error("Error al subir imagen");

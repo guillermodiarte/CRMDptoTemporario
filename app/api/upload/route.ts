@@ -5,6 +5,8 @@ import { auth } from "@/auth";
 import { optimizeImageBuffer } from "@/lib/image-optimizer";
 import { optimizeVideoToWebm } from "@/lib/video-optimizer";
 import { getUploadsRoot } from "@/lib/uploads-path";
+import { resolveDepartmentFolder } from "@/lib/department-media";
+import prisma from "@/lib/prisma";
 
 /**
  * Returns a short prefix for filenames based on the target folder.
@@ -20,6 +22,7 @@ function getFolderPrefix(subDir: string): string {
     avatars: "avatar",
     guia: "guia",
     respuestas: "respuesta",
+    finanzas: "comprobante",
   };
   return map[base.toLowerCase()] || "foto";
 }
@@ -64,12 +67,32 @@ export async function POST(req: NextRequest) {
     const formData = await req.formData();
     const files = formData.getAll("files") as File[];
     const deptParam = formData.get("department") as string | null;
+    const deptIdParam = formData.get("departmentId") as string | null;
     const folderParam = formData.get("folder") as string | null;
 
     let targetFolder = folderParam || "general";
-    if (deptParam) {
-      const safeName = deptParam.trim().replace(/[/\\?%*:|"<>]/g, "_").replace(/\s+/g, "_");
-      targetFolder = `departamentos/${safeName}`;
+    if (deptIdParam) {
+      const dept = await prisma.department.findUnique({
+        where: { id: deptIdParam },
+        select: { id: true, name: true, sessionId: true },
+      });
+      if (dept) {
+        const resolved = await resolveDepartmentFolder(dept);
+        targetFolder = `departamentos/${resolved.folderName}`;
+      }
+    } else if (deptParam) {
+      const sessionId = (session.user as any)?.sessionId;
+      const dept = await prisma.department.findFirst({
+        where: { name: deptParam, ...(sessionId ? { sessionId } : {}) },
+        select: { id: true, name: true, sessionId: true },
+      });
+      if (dept) {
+        const resolved = await resolveDepartmentFolder(dept);
+        targetFolder = `departamentos/${resolved.folderName}`;
+      } else {
+        const safeName = deptParam.trim().replace(/[/\\?%*:|"<>]/g, "_").replace(/\s+/g, "_");
+        targetFolder = `departamentos/${safeName}`;
+      }
     }
 
     if (!files || files.length === 0) {

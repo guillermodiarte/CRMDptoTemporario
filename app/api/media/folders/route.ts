@@ -12,6 +12,7 @@ const STANDARD_FOLDERS = [
   { id: "logos", name: "Logos & Marcas", isCustom: false, icon: "Tag" },
   { id: "guia", name: "Guía y Turismo", isCustom: false, icon: "MapPin" },
   { id: "respuestas", name: "Respuestas Rápidas", isCustom: false, icon: "MessageSquare" },
+  { id: "finanzas", name: "Finanzas / Comprobantes", isCustom: false, icon: "Receipt" },
   { id: "avatars", name: "Avatares de Usuarios", isCustom: false, icon: "User" },
   { id: "general", name: "General / Login", isCustom: false, icon: "Folder" },
 ];
@@ -29,6 +30,7 @@ export async function GET() {
     if (!isSuperAdmin) {
       return NextResponse.json({
         folders: [
+          { id: "finanzas", name: "Finanzas / Comprobantes", isCustom: false, icon: "Receipt" },
           { id: "respuestas", name: "Respuestas Rápidas", isCustom: false, icon: "MessageSquare" },
         ],
       });

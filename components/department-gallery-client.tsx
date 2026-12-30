@@ -598,6 +598,7 @@ export function DepartmentGalleryClient({
 
     if (activeSection === "dept") {
       formData.append("department", selectedDept?.name || selectedDeptId);
+      if (selectedDept?.id) formData.append("departmentId", selectedDept.id);
     } else {
       formData.append("folder", selectedFolderId);
     }

@@ -39,6 +39,7 @@ export default async function DepartmentGalleryPage() {
       name: true,
       images: true,
       color: true,
+      sessionId: true,
     },
   });
 

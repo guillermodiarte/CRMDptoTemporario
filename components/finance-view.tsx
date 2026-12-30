@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useTheme } from "next-themes";
 import { Department, Expense } from "@prisma/client";
-import { Pencil, Trash2, Plus, Trash } from "lucide-react";
+import { Pencil, Trash2, Plus, Trash, Image as ImageIcon, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ExpenseForm } from "./expense-form";
@@ -82,6 +82,7 @@ export function FinanceView({ expenses, departments, monthlyStats, distribution,
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
+  const [previewReceipt, setPreviewReceipt] = useState<{ url: string; title: string } | null>(null);
 
   useEffect(() => {
     setIsMounted(true);
@@ -231,6 +232,17 @@ export function FinanceView({ expenses, departments, monthlyStats, distribution,
                           {exp.paymentReceiver.name}
                         </span>
                       )}
+                      {exp.receiptImage && (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewReceipt({ url: exp.receiptImage, title: exp.description })}
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-sky-50 hover:bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 font-medium cursor-pointer transition-colors"
+                          title="Ver comprobante"
+                        >
+                          <ImageIcon className="w-2.5 h-2.5" />
+                          Comprobante
+                        </button>
+                      )}
                     </div>
                   </TableCell>
                   {showDetails && <TableCell className="text-right text-xs">{exp.quantity || 1}</TableCell>}
@@ -285,6 +297,16 @@ export function FinanceView({ expenses, departments, monthlyStats, distribution,
                     <span className="inline-block px-1.5 py-0.5 rounded text-[10px] bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 font-medium">
                       {exp.paymentReceiver.name}
                     </span>
+                  )}
+                  {exp.receiptImage && (
+                    <button
+                      type="button"
+                      onClick={() => setPreviewReceipt({ url: exp.receiptImage, title: exp.description })}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-sky-50 hover:bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 font-medium cursor-pointer"
+                    >
+                      <ImageIcon className="w-2.5 h-2.5" />
+                      Comprobante
+                    </button>
                   )}
                 </div>
                 {showDetails && ((exp.quantity || 0) > 1 || (exp.unitPrice || 0) > 0) && (
@@ -381,6 +403,31 @@ export function FinanceView({ expenses, departments, monthlyStats, distribution,
             </Dialog>
           )}
         </div>
+
+        {isMounted && previewReceipt && (
+          <div
+            className="fixed inset-0 z-[200] bg-black/85 flex items-center justify-center p-4"
+            onClick={() => setPreviewReceipt(null)}
+          >
+            <button
+              type="button"
+              onClick={() => setPreviewReceipt(null)}
+              className="absolute top-4 right-4 bg-white/10 hover:bg-white/20 text-white rounded-full p-2 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <div className="max-w-3xl max-h-[85vh] flex flex-col items-center gap-3" onClick={(e) => e.stopPropagation()}>
+              <img
+                src={previewReceipt.url}
+                alt={previewReceipt.title}
+                className="max-w-full max-h-[78vh] object-contain rounded-xl shadow-2xl bg-black"
+              />
+              <p className="text-white/80 text-xs sm:text-sm font-medium bg-black/50 px-3 py-1 rounded-full">
+                {previewReceipt.title}
+              </p>
+            </div>
+          </div>
+        )}
 
         {isMounted && (
           <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>

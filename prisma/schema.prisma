@@ -233,6 +233,7 @@ model Expense {
   paymentReceiver   PaymentReceiver? @relation("ExpensePaidBy", fields: [paymentReceiverId], references: [id], onDelete: SetNull)
 
   paidFromCash Boolean @default(false) // true = se pagó con efectivo de la caja física
+  receiptImage String?                 // URL de comprobante/factura en WebP (/uploads/finanzas/...)
 
   isDeleted Boolean  @default(false) // Soft delete
   createdAt DateTime @default(now())
