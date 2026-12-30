@@ -14,8 +14,10 @@ export function NotesWidget() {
   // Separate status for each or global status? Let's use one status for simplicity or map
   const [status, setStatus] = useState<"idle" | "loading" | "saving" | "saved" | "error">("loading");
   const [activeTab, setActiveTab] = useState("GLOBAL");
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
     setStatus("loading");
     Promise.all([
       fetch("/api/notes?type=PERSONAL").then(res => res.json()),
@@ -67,7 +69,26 @@ export function NotesWidget() {
         </div>
       </CardHeader>
       <CardContent className="flex-1 p-2 pt-0 h-full flex flex-col">
-        <Tabs defaultValue="GLOBAL" className="flex-1 flex flex-col h-full w-full" onValueChange={setActiveTab}>
+        {!mounted ? (
+          <div className="flex-1 flex flex-col h-full w-full gap-2">
+            <div className="grid w-full grid-cols-2 mb-2 bg-muted p-1 rounded-lg h-9">
+              <div className="flex items-center justify-center rounded-md bg-background text-sm font-medium shadow-xs">
+                Globales
+              </div>
+              <div className="flex items-center justify-center rounded-md text-sm font-medium text-muted-foreground">
+                Personales
+              </div>
+            </div>
+            <Textarea
+              placeholder="Notas globales (todos pueden ver y editar)..."
+              className="h-full min-h-[150px] resize-none border-0 focus-visible:ring-0 shadow-none p-2 text-sm bg-transparent"
+              value={globalContent}
+              readOnly
+              disabled
+            />
+          </div>
+        ) : (
+        <Tabs value={activeTab} className="flex-1 flex flex-col h-full w-full" onValueChange={setActiveTab}>
           <TabsList className="grid w-full grid-cols-2 mb-2">
             <TabsTrigger value="GLOBAL">Globales</TabsTrigger>
             <TabsTrigger value="PERSONAL">Personales</TabsTrigger>
@@ -91,6 +112,7 @@ export function NotesWidget() {
             />
           </TabsContent>
         </Tabs>
+        )}
       </CardContent>
     </Card>
   );
