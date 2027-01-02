@@ -90,11 +90,13 @@ export default async function DashboardPage() {
     console.error("Auto-heal reservations error:", e);
   }
 
-  // Shared date boundaries
-  const startOfToday = new Date(today);
-  startOfToday.setHours(0, 0, 0, 0);
-  const endOfToday = new Date(today);
-  endOfToday.setHours(23, 59, 59, 999);
+  // Shared date boundaries in Argentina timezone (UTC-3) so production (UTC) matches local ART
+  const artNow = new Date(today.getTime() - 3 * 60 * 60 * 1000);
+  const artYear = artNow.getUTCFullYear();
+  const artMonth = artNow.getUTCMonth();
+  const artDay = artNow.getUTCDate();
+  const startOfToday = new Date(Date.UTC(artYear, artMonth, artDay, 3, 0, 0, 0));
+  const endOfToday = new Date(Date.UTC(artYear, artMonth, artDay + 1, 2, 59, 59, 999));
 
   // 1. Next upcoming reservation
   const nextReservation = await prisma.reservation.findFirst({
@@ -155,8 +157,8 @@ export default async function DashboardPage() {
     }
   });
 
-  // 5. Today's checkouts
-  const todaysCheckouts = await prisma.reservation.findMany({
+  // 5. Today's checkouts (exclude internal month-end split boundaries at 23:59:59.999 ART)
+  const todaysCheckoutsRaw = await prisma.reservation.findMany({
     where: {
       checkOut: { gte: startOfToday, lte: endOfToday },
       status: { notIn: ["CANCELLED", "PENDING_APPROVAL", "NO_SHOW"] },
@@ -165,6 +167,7 @@ export default async function DashboardPage() {
     },
     select: {
       id: true,
+      groupId: true,
       guestName: true,
       checkIn: true,
       checkOut: true,
@@ -172,9 +175,14 @@ export default async function DashboardPage() {
     },
     orderBy: { checkOut: "asc" }
   });
+  const todaysCheckouts = todaysCheckoutsRaw.filter((r) => {
+    if (!r.groupId) return true;
+    const d = new Date(r.checkOut);
+    return !(d.getUTCHours() === 2 && d.getUTCMinutes() === 59 && d.getUTCSeconds() === 59);
+  });
 
-  // 6. Today's check-ins (guests arriving today)
-  const todaysCheckins = await prisma.reservation.findMany({
+  // 6. Today's check-ins (exclude internal month-end split continuations at 23:59:59.999 ART)
+  const todaysCheckinsRaw = await prisma.reservation.findMany({
     where: {
       checkIn: { gte: startOfToday, lte: endOfToday },
       status: { notIn: ["CANCELLED", "PENDING_APPROVAL", "NO_SHOW"] },
@@ -183,6 +191,7 @@ export default async function DashboardPage() {
     },
     select: {
       id: true,
+      groupId: true,
       guestName: true,
       checkIn: true,
       checkOut: true,
@@ -190,10 +199,15 @@ export default async function DashboardPage() {
     },
     orderBy: { checkIn: "asc" }
   });
+  const todaysCheckins = todaysCheckinsRaw.filter((r) => {
+    if (!r.groupId) return true;
+    const d = new Date(r.checkIn);
+    return !(d.getUTCHours() === 2 && d.getUTCMinutes() === 59 && d.getUTCSeconds() === 59);
+  });
 
-  // 7. Monthly Revenue
-  const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-  const endOfMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0, 23, 59, 59);
+  // 7. Monthly Revenue (Argentina UTC-3 boundaries)
+  const startOfMonth = new Date(Date.UTC(artYear, artMonth, 1, 3, 0, 0, 0));
+  const endOfMonth = new Date(Date.UTC(artYear, artMonth + 1, 1, 2, 59, 59, 999));
 
   const monthlyReservations = await prisma.reservation.findMany({
     where: {
